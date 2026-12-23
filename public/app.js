@@ -36,11 +36,18 @@ function toast(text) {
 
 const host = (url) => new URL(url).hostname;
 
+// A thumb is a file in /thumbs/ or the game's own share picture on its site, loaded from there and
+// never copied. A game with neither gets a tile with its title.
+function thumb(game, props = {}) {
+  if (!game.thumb) return el('div', { class: 'thumb blank', ...props }, el('span', {}, game.title));
+  return el('img', { class: 'thumb', src: game.thumb, alt: '', referrerpolicy: 'no-referrer', ...props });
+}
+
 function card(game) {
-  return el('a', { class: 'card', href: `/play/${game.id}`, 'data-nav': '' },
-    el('img', { class: 'thumb', src: game.thumb, alt: '', loading: 'lazy' }),
+  return el('a', { class: 'card', href: `/play/${game.id}`, 'data-nav': '', onpointerenter: () => warm(game), ontouchstart: () => warm(game) },
+    thumb(game, { loading: 'lazy' }),
     el('div', { class: 'meta' },
-      el('span', { class: 'avatar' }, game.author[0]),
+      el('span', { class: 'avatar' }, game.author.replace(/^@/, '')[0]),
       el('div', {},
         el('h3', {}, game.title),
         el('p', {}, game.author),
@@ -70,14 +77,85 @@ function home() {
   ];
 }
 
-// A game that allows framing plays here. One that does not opens in its own tab.
-function player(game) {
-  if (game.embed) {
-    return el('iframe', { class: 'frame', src: game.url, title: game.title, allow: 'fullscreen; gamepad; autoplay', allowfullscreen: '', sandbox: 'allow-scripts allow-same-origin allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-forms' });
+// Icons are our own fixed SVG strings, never catalog text.
+const ICONS = {
+  full: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
+  exit: '<path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/>',
+  share: '<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>',
+  save: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+  saved: '<path d="M6 3h12v18l-6-4-6 4z" fill="currentColor"/>',
+  post: '<path d="M4 4l16 16M20 4L4 20"/>',
+  play: '<path d="M7 4l13 8-13 8z" fill="currentColor"/>',
+  out: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+};
+function icon(name) {
+  const span = document.createElement('span');
+  span.className = 'ico';
+  span.setAttribute('aria-hidden', 'true');
+  span.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+  return span;
+}
+
+// Fullscreen for the stage (the game and its exit button). Where the browser has no Fullscreen API
+// for it (iPhone), the stage fills the window instead.
+const isFull = (stage) => document.fullscreenElement === stage || stage.classList.contains('max');
+function setFull(stage, on) {
+  if (on === isFull(stage)) return;
+  if (on && stage.requestFullscreen) {
+    // Fill the window if the browser refuses, or does not answer within half a second.
+    const fallback = () => { if (document.fullscreenElement !== stage) stage.classList.add('max'); };
+    stage.requestFullscreen().catch(fallback);
+    setTimeout(fallback, 500);
   }
-  return el('a', { class: 'frame poster', href: game.url, target: '_blank', rel: 'noopener' },
-    el('img', { src: game.thumb, alt: '' }),
-    el('span', { class: 'pill play' }, '▶ Play in a new tab'));
+  else if (on) stage.classList.add('max');
+  else if (document.fullscreenElement === stage) document.exitFullscreen().catch(() => {});
+  else stage.classList.remove('max');
+}
+
+// A game that allows framing plays here, and starts loading as soon as the page opens. One whose
+// site does not allow it opens on that site.
+function player(game) {
+  if (!game.embed) {
+    return el('a', { class: 'frame poster', href: game.url, target: '_blank', rel: 'noopener' },
+      game.thumb ? el('img', { src: game.thumb, alt: '', referrerpolicy: 'no-referrer' }) : el('span', { class: 'poster-title' }, game.title),
+      el('span', { class: 'pill play' }, icon('out'), `Play on ${host(game.url)}`));
+  }
+  const cover = el('div', { class: 'cover' },
+    game.thumb ? el('img', { src: game.thumb, alt: '', referrerpolicy: 'no-referrer' }) : el('span', { class: 'poster-title' }, game.title),
+    el('span', { class: 'loading' }, el('span', { class: 'spinner' }), 'Loading game'));
+  const frame = el('iframe', { class: 'game', src: game.url, title: game.title, loading: 'eager', allow: 'fullscreen; gamepad; autoplay; pointer-lock', allowfullscreen: '', sandbox: 'allow-scripts allow-same-origin allow-pointer-lock allow-popups allow-popups-to-escape-sandbox allow-forms' });
+  frame.addEventListener('load', () => cover.classList.add('gone'));
+  const stage = el('div', { class: 'frame stage' }, frame, cover);
+  const corner = el('button', { type: 'button', class: 'fs', 'aria-label': 'Fullscreen', title: 'Fullscreen (F)', onclick: () => setFull(stage, !isFull(stage)) }, icon('full'));
+  stage.append(corner);
+  const sync = () => {
+    const on = isFull(stage);
+    corner.replaceChildren(icon(on ? 'exit' : 'full'));
+    corner.setAttribute('aria-label', on ? 'Exit fullscreen' : 'Fullscreen');
+    document.body.classList.toggle('playing-max', stage.classList.contains('max'));
+  };
+  document.addEventListener('fullscreenchange', sync);
+  new MutationObserver(sync).observe(stage, { attributes: true, attributeFilter: ['class'] });
+  stage.full = (on) => setFull(stage, on);
+  stage.isFull = () => isFull(stage);
+  return stage;
+}
+
+// F toggles fullscreen, Escape leaves the window-filling mode (the browser handles real fullscreen).
+document.addEventListener('keydown', (e) => {
+  const stage = document.querySelector('.stage');
+  if (!stage || e.target.closest?.('input, textarea, select')) return;
+  if (e.key === 'f' || e.key === 'F') stage.full(!stage.isFull());
+  else if (e.key === 'Escape' && stage.classList.contains('max')) stage.full(false);
+});
+
+// Warm up the connection to a game's site when a card is about to be opened.
+const warmed = new Set();
+function warm(game) {
+  const origin = new URL(game.url).origin;
+  if (warmed.has(origin)) return;
+  warmed.add(origin);
+  document.head.append(el('link', { rel: 'preconnect', href: origin }));
 }
 
 async function share(game) {
@@ -90,21 +168,24 @@ async function share(game) {
 
 function play(game) {
   const frame = player(game);
-  const save = el('button', { type: 'button', class: 'pill', onclick: () => { toggleSaved(game.id); save.textContent = isSaved(game.id) ? '⚑ Saved' : '⚐ Save'; } }, isSaved(game.id) ? '⚑ Saved' : '⚐ Save');
+  const saveLabel = () => [icon(isSaved(game.id) ? 'saved' : 'save'), isSaved(game.id) ? 'Saved' : 'Save'];
+  const save = el('button', { type: 'button', class: 'pill', onclick: () => { toggleSaved(game.id); save.replaceChildren(...saveLabel()); } }, ...saveLabel());
   const others = games.filter((g) => g.id !== game.id);
   return [el('div', { class: 'watch' },
     el('section', {},
       frame,
       el('h1', {}, game.title),
       el('div', { class: 'actions' },
-        el('span', { class: 'avatar' }, game.author[0]),
+        el('span', { class: 'avatar' }, game.author.replace(/^@/, '')[0]),
         el('strong', {}, game.author),
         el('span', { class: 'spacer' }),
-        game.embed && el('button', { type: 'button', class: 'pill', onclick: () => frame.requestFullscreen?.() }, '⤢ Fullscreen'),
-        el('a', { class: 'pill', href: game.url, target: '_blank', rel: 'noopener' }, '↗ Open'),
-        el('button', { type: 'button', class: 'pill', onclick: () => share(game) }, 'Share'),
-        save),
-      el('p', { class: 'about' }, game.description)),
+        game.embed && el('button', { type: 'button', class: 'pill accent', onclick: () => frame.full(true) }, icon('full'), 'Fullscreen'),
+        game.post && el('a', { class: 'pill', href: game.post, target: '_blank', rel: 'noopener', title: 'The author\'s post on X' }, icon('post'), 'Author'),
+        el('button', { type: 'button', class: 'pill', onclick: () => share(game) }, icon('share'), 'Share'),
+        save,
+        el('a', { class: 'pill', href: `https://github.com/flisk-sh/games/issues/new?template=report-game.yml&title=${encodeURIComponent(`Report: ${game.id}`)}&game=${encodeURIComponent(`${location.origin}/play/${game.id}`)}`, target: '_blank', rel: 'noopener', title: 'Tell us this game is illegal, copied, shows personal data or is not safe for children' }, 'Report this game')),
+      el('p', { class: 'about' }, game.description),
+      game.post && el('p', { class: 'credit' }, `Made and hosted by ${game.author}. Listed from their post, not made by Flisk.`)),
     el('div', { class: 'next' },
       el('h2', {}, 'Up next'),
       ...others.map(card)))];
@@ -112,7 +193,7 @@ function play(game) {
 
 function feed() {
   return [el('div', { class: 'feed' }, ...games.filter(matches).map((g) => el('article', {},
-    el('a', { href: `/play/${g.id}`, 'data-nav': '' }, el('img', { class: 'thumb', src: g.thumb, alt: '' }), el('h3', {}, g.title)),
+    el('a', { href: `/play/${g.id}`, 'data-nav': '' }, thumb(g, { loading: 'lazy' }), el('h3', {}, g.title)),
     el('p', {}, g.description))))];
 }
 
@@ -166,7 +247,7 @@ document.addEventListener('click', (e) => {
   go(a.getAttribute('href'));
 });
 addEventListener('popstate', render);
-$('#search').addEventListener('input', () => { if (location.pathname.startsWith('/play/') || location.pathname === '/how') go('/'); else render(); });
+$('#search').addEventListener('input', () => { if (location.pathname.startsWith('/play/') || location.pathname === '/how' || location.pathname === '/privacy') go('/'); else render(); });
 $('#menu').addEventListener('click', () => document.body.classList.toggle('menu'));
 
 const theme = store.get('theme', null);

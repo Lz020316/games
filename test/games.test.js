@@ -5,10 +5,10 @@ import { handle, safePath } from '../src/index.js';
 const catalog = JSON.parse(readFileSync(new URL('../public/catalog.json', import.meta.url)));
 
 describe('catalog.json', () => {
-  test('every entry is complete, https, and has a thumbnail in the repo', () => {
+  test('every entry is complete and https; a thumbnail is in the repo, on the game\'s own site, or none', () => {
     expect(catalog.length).toBeGreaterThan(0);
     for (const g of catalog) {
-      for (const key of ['id', 'title', 'author', 'url', 'thumb', 'category', 'description', 'added']) expect(typeof g[key] === 'string' && g[key].length > 0).toBe(true);
+      for (const key of ['id', 'title', 'author', 'url', 'category', 'description', 'added']) expect(typeof g[key] === 'string' && g[key].length > 0).toBe(true);
       expect(g.id).toMatch(/^[a-z0-9-]+$/);
       expect(g.added).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(typeof g.embed).toBe('boolean');
@@ -16,8 +16,13 @@ describe('catalog.json', () => {
       expect(url.protocol).toBe('https:');
       // A framed page on our own origin would escape the iframe sandbox.
       expect(url.hostname).not.toBe('games.flisk.si');
-      expect(g.thumb).toMatch(/^\/thumbs\/[a-z0-9-]+\.(png|jpg|webp)$/);
-      expect(existsSync(new URL(`../public${g.thumb}`, import.meta.url))).toBe(true);
+      if (g.thumb?.startsWith('/')) {
+        expect(g.thumb).toMatch(/^\/thumbs\/[a-z0-9-]+\.(png|jpg|webp)$/);
+        expect(existsSync(new URL(`../public${g.thumb}`, import.meta.url))).toBe(true);
+      } else if (g.thumb !== undefined) {
+        expect(new URL(g.thumb).protocol).toBe('https:');
+      }
+      if (g.post !== undefined) expect(g.post).toMatch(/^https:\/\/x\.com\/[^/]+\/status\/\d+$/);
     }
     expect(new Set(catalog.map((g) => g.id)).size).toBe(catalog.length);
   });
@@ -99,4 +104,67 @@ describe('sign-in', () => {
     for (const bad of ['//evil.example', 'https://evil.example', '/\\evil.example', null]) expect(safePath(bad)).toBe('/');
     expect(safePath('/play/koi-pond')).toBe('/play/koi-pond');
   });
+});
+
+describe('app.js', () => {
+  // The other tests read app.js as text, so a syntax error in it would pass them and leave every page empty.
+  test('parses', () => {
+    const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+    expect(() => new Bun.Transpiler({ loader: 'js' }).transformSync(app)).not.toThrow();
+  });
+});
+
+describe('player', () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  test('a game that plays here never links out to its site; only one that blocks framing does', () => {
+    expect(app.match(/href: game\.url/g)).toHaveLength(1);
+    expect(app).toContain("if (!game.embed) {\n    return el('a', { class: 'frame poster', href: game.url");
+  });
+  test('the game loads at once, with a fullscreen button on the game and a fallback that fills the window', () => {
+    expect(app).toContain("loading: 'eager'");
+    expect(app).toContain("class: 'fs'");
+    expect(app).toContain("stage.classList.add('max')");
+  });
+});
+
+describe('the report link and the privacy notice', () => {
+  const read = (p) => readFileSync(new URL(`../public/${p}`, import.meta.url), 'utf8');
+
+  test('every game page links to a report form that is in the repo', () => {
+    expect(read('app.js')).toContain('template=report-game.yml');
+    expect(existsSync(new URL('../.github/ISSUE_TEMPLATE/report-game.yml', import.meta.url))).toBe(true);
+  });
+
+  test('the privacy notice is the shared one on flisk.si, and the old address goes there', () => {
+    expect(read('index.html')).toContain('<a href="https://flisk.si/privacy/">');
+    expect(read('_redirects')).toContain('/privacy https://flisk.si/privacy/ 301');
+  });
+});
+
+describe('Flisk Sans', () => {
+  const read = (p) => readFileSync(new URL(`../public/${p}`, import.meta.url), 'utf8');
+  const csp = read('_headers').split('\n').find((l) => l.trim().startsWith('content-security-policy:'));
+  const directive = (name) => csp.split(';').map((d) => d.trim()).find((d) => d.startsWith(`${name} `));
+
+  // One HTML file serves every page kind: home, a game, feed, saved, how and the unknown-path fallback (single-page app).
+  test('the one HTML shell loads the stylesheet before the site stylesheet', () => {
+    const html = read('index.html');
+    const link = '<link rel="stylesheet" href="https://flisk.si/assets/fonts/flisk-sans.css?v=1">';
+    expect(html).toContain(link);
+    expect(html.indexOf(link)).toBeLessThan(html.indexOf('<link rel="stylesheet" href="/style.css">'));
+  });
+
+  test('the CSP allows the stylesheet from flisk.si and the font files from GitHub, and no other font host', () => {
+    expect(directive('style-src')).toContain('https://flisk.si');
+    expect(directive('font-src')).toBe('font-src https://raw.githubusercontent.com');
+    expect(csp).not.toMatch(/googleapis|gstatic/);
+  });
+
+  test('the text font is Flisk Sans, headings are 450, and Inter is gone', () => {
+    const css = read('style.css');
+    expect(css).toMatch(/body \{[^}]*font:400 15px\/1\.5 "Flisk Sans",system-ui/);
+    expect(css).toMatch(/h1, h2, h3 \{ font-weight:450; letter-spacing:-\.016em \}/);
+    expect(css).not.toContain('Inter');
+  });
+
 });
