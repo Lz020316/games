@@ -182,7 +182,8 @@ function play(game) {
         game.embed && el('button', { type: 'button', class: 'pill accent', onclick: () => frame.full(true) }, icon('full'), 'Fullscreen'),
         game.post && el('a', { class: 'pill', href: game.post, target: '_blank', rel: 'noopener', title: 'The author\'s post on X' }, icon('post'), 'Author'),
         el('button', { type: 'button', class: 'pill', onclick: () => share(game) }, icon('share'), 'Share'),
-        save),
+        save,
+        el('a', { class: 'pill', href: `https://github.com/flisk-sh/games/issues/new?template=report-game.yml&title=${encodeURIComponent(`Report: ${game.id}`)}&game=${encodeURIComponent(`${location.origin}/play/${game.id}`)}`, target: '_blank', rel: 'noopener', title: 'Tell us this game is illegal, copied, shows personal data or is not safe for children' }, 'Report this game')),
       el('p', { class: 'about' }, game.description),
       game.post && el('p', { class: 'credit' }, `Made and hosted by ${game.author}. Listed from their post, not made by Flisk.`)),
     el('div', { class: 'next' },
@@ -246,7 +247,7 @@ document.addEventListener('click', (e) => {
   go(a.getAttribute('href'));
 });
 addEventListener('popstate', render);
-$('#search').addEventListener('input', () => { if (location.pathname.startsWith('/play/') || location.pathname === '/how') go('/'); else render(); });
+$('#search').addEventListener('input', () => { if (location.pathname.startsWith('/play/') || location.pathname === '/how' || location.pathname === '/privacy') go('/'); else render(); });
 $('#menu').addEventListener('click', () => document.body.classList.toggle('menu'));
 
 const theme = store.get('theme', null);
