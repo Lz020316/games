@@ -736,6 +736,17 @@
     "post": "https://x.com/NaBekhterev/status/2135129837207744797"
   },
   {
+    "id": "wonderlings",
+    "title": "Wonderlings",
+    "author": "Ryeblablabla",
+    "url": "https://i18n.koudaiclick.com/",
+    "thumb": "https://koudaiclick.com/assets/lingchong/branding/share.jpg?v=89ed33dec2c18ddc",
+    "category": "Gaming",
+    "description": "Catch a dragon egg and raise it to level 22. Pick one evolution. The egg stays in your collection, so you can go back for the other four. Free idle RPG in English. Beta progress resets at launch.",
+    "added": "2026-12-22",
+    "embed": false
+  },
+  {
     "id": "special-striker",
     "title": "Special Striker",
     "author": "Poison Game",
