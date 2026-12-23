@@ -745,5 +745,16 @@
     "description": "Catch a dragon egg and raise it to level 22. Pick one evolution. The egg stays in your collection, so you can go back for the other four. Free idle RPG in English. Beta progress resets at launch.",
     "added": "2026-12-22",
     "embed": false
+  },
+  {
+    "id": "special-striker",
+    "title": "Special Striker",
+    "author": "Poison Game",
+    "url": "https://games.poisongames.workers.dev/en/games/special-striker/",
+    "thumb": "https://games.poisongames.workers.dev/share/en/special-striker.jpg",
+    "category": "Gaming",
+    "description": "A 3D shooter for phones and desktops: 30 solo missions on a chain of islands, 3v3 matches and co-op for up to six with an invite link. Free, with ads.",
+    "added": "2026-12-24",
+    "embed": false
   }
 ]
