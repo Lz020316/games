@@ -802,6 +802,21 @@
     "embed": false
   },
   {
+    "id": "twin-beacons",
+    "title": "Twin Beacons",
+    "author": "Lz020316",
+    "url": "https://lz020316.github.io/sundial-strait/beacons/",
+    "thumb": "/thumbs/twin-beacons.jpg",
+    "category": "Party and quiz",
+    "kind": "party/quiz",
+    "about": [
+      "sea"
+    ],
+    "description": "One beacon flashes every four minutes, the other every six. When will they flash together again? Watch the lights, then try three rounds in English or Indonesian.",
+    "added": "2026-12-27",
+    "embed": false
+  },
+  {
     "id": "special-striker",
     "title": "Special Striker",
     "author": "Poison Game",
